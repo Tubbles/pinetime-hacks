@@ -1,6 +1,6 @@
 # Design: Hub T, phone-side integrations for the watch (first: the 3D printer's finish time in the next-event corner)
 
-Status: designed 2026-10-27, decisions resolved (end of this file), implementation not started. Feature status lives in `README.md`.
+Feature status lives in `README.md`.
 
 Origin: the Casio G7710 face shows the next alarm as a bell plus HH:MM next to the heart-rate slot (feature 11, InfiniTime `14cb1561`). The user wants a second kind of time in that corner, "when my 3D printer will be done", with its own icon, whichever of the two is closer winning the spot, fed by a new phone app that polls the printer and pushes the estimate to the watch through Gadgetbridge T. The app is meant to host more integrations later, including "smart apps" whose UI the watch shows but whose logic runs on the phone (a photo viewer, a camera feed). `doc/DESIGN.md` (parked, Napper) already reserved the watch side of this: vendor service id `0006` and a phone-written next-event characteristic. This design builds that service, generalized to several event sources, and the printer is its first live source.
 
@@ -22,30 +22,34 @@ Three legs, each testable alone. The interfaces between them are a 16-byte-ish f
 - `00060001` Events, WRITE only. No notify, so no CCCD: the bond's CCCD store holds 8 entries and is full (log 2026-09-17), and a write-only characteristic costs it nothing.
 - `00060002` and `00060003` reserved for the remote-app channel (see "Later: smart apps"). Not implemented now.
 
-Event frame (little-endian, one write per event, at most 82 bytes, well inside the 256-byte MTU Gadgetbridge T requests at `PineTimeJFSupport.java:673` and the watch prefers in `syscfg.h`):
+Event frame (little-endian, one write per event, at most 96 bytes, well inside the 256-byte MTU Gadgetbridge T requests at `PineTimeJFSupport.java:673` and the watch prefers in `syscfg.h`):
 
 | Offset | Field |
 |---|---|
 | 0 | version, 1 |
-| 1 | opcode: 1 set, 2 clear this source, 3 clear all |
-| 2 | source id, 1..255, chosen by the phone app (1 = printer); clear all ignores it |
-| 3 | reserved, 0 |
-| 4..7 | uint32 UTC epoch seconds of the event |
+| 1 | opcode: 1 set time, 2 clear this source, 3 clear all, 4 set text |
+| 2 | source id, 1..255, chosen by the phone app (1 = printer, 2 = weather, 250 = test event); clear all ignores it |
+| 3 | set text: length of the text in bytes, 1..14; otherwise reserved, 0 |
+| 4..7 | uint32 UTC epoch seconds: the event's time (set time), or when the text stops showing (set text) |
 | 8 | icon width in pixels, 1..24 |
 | 9 | icon height in pixels, 1..24 |
 | 10.. | icon bitmap, 1 bit per pixel, MSB first, each row padded to a whole byte (20x20: 60 bytes, 24x24: 72 bytes) |
+| after the bitmap | set text only: the text, UTF-8, 1 to 7 characters, no terminator |
 
-A clear carries only the first 4 bytes. The watch validates length, version and dimensions and ignores anything else.
+A clear carries only the first 4 bytes. The watch validates length, version, dimensions and text and ignores anything else.
+
+Seven characters are what fits: 12 px each from x = 52 end at 136, and the step count's icon starts at 145 with five digits. The text may hold what `jetbrains_mono_bold_20` can draw (`fonts.json`: 0x20-0x7E, 0xB0, 0xC0-0xFF, 0x410-0x44F), so one- and two-byte UTF-8 sequences only.
 
 ### Event slots
 
-The service owns a small fixed table, `std::array<EventSlot, 4>`, keyed by source id: UTC seconds, icon dimensions, a 72-byte bitmap, and a valid flag. About 450 bytes of static RAM in total (320 for the slots, the rest the service's UUID and attribute tables), which per the standing lesson (log 2026-08-10, "static buffers are not free on this platform") comes straight out of the ~39 KiB heap. That is comparable to the notification store growth of 2026-08-10, and accepted. No persistence: the table is RAM only, lost on reboot, and the phone re-sends on every connect (Leg 2). An accessor `Soonest(nowUtc)` returns the valid slot with the smallest future timestamp, if any. Past-dated slots are skipped (they expire by themselves) and overwritten by the next set.
+The service owns a small fixed table, `std::array<EventSlot, 4>`, keyed by source id: UTC seconds, icon dimensions, a 72-byte bitmap, a text of up to 14 bytes (empty for a timed event), and a valid flag. About 510 bytes of static RAM in total (384 for the slots, the rest the service's UUID and attribute tables), which per the standing lesson (log 2026-08-10, "static buffers are not free on this platform") comes straight out of the ~39 KiB heap. That is comparable to the notification store growth of 2026-08-10, and accepted. No persistence: the table is RAM only, lost on reboot, and the phone re-sends on every connect (Leg 2). An accessor `Soonest(nowUtc)` returns the timed slot with the smallest future timestamp, if any, and `TopText(nowUtc)` the unexpired text with the highest source id. Past-dated slots are skipped (they expire by themselves) and overwritten by the next set. With all four slots taken by other sources a set replaces an expired slot, else the lowest text, else the farthest timed event: the reverse of the corner's order.
 
 ### The corner on the G7710 face
 
 Today `Refresh()` computes `upcomingAlarmMinutes` from `AlarmController` (armed and `SecondsToAlarm() <= 24 h`) and paints `alarmIcon` (the bell glyph) plus `alarmValue` (HH:MM) right of the heart-rate slot. The heart-rate value owns the spot while it is displayed. The change keeps all of that and widens the candidate set:
 
-- Candidates: the alarm as today, and `HubService::Soonest(now)` converted to seconds-to-event. Both must be within 24 h (HH:MM is ambiguous beyond that, the alarm already applies this window). The smaller seconds-to wins.
+- Order: the heart-rate value while it is measured, then the sooner of the alarm and the timed events, then a text. Of several texts the highest source id wins, so the test event covers the weather.
+- Timed candidates: the alarm as today, and `HubService::Soonest(now)` converted to seconds-to-event. Both must be within 24 h (HH:MM is ambiguous beyond that, the alarm already applies this window). The smaller seconds-to wins.
 - Rendering: the alarm keeps its glyph label. An event is drawn by an `lv_img` object at the same position, sourced from an `lv_img_dsc_t` of format `LV_IMG_CF_INDEXED_1BIT` whose 2-entry palette is {transparent, `color_text`} and whose pixel data is the face's own copy of the slot's bitmap. `LV_IMG_CF_INDEXED` is enabled in `lv_conf.h` (line 227). Alpha formats are not, which is why indexed-1-bit is the format. When the winning slot changes, `lv_img_cache_invalidate_src` on the descriptor before `lv_img_set_src`, or LVGL's 6-entry image cache keeps the old pixels.
 - Time text: the event's UTC seconds plus `DateTime::UtcOffset()` (quarter hours, `DateTimeController.h:93`) gives local HH:MM, printed into the same `alarmValue` label. The `DirtyValue` grows from minutes-of-day to (source, minutes-of-day) so a switch between two sources at the same minute still repaints the icon.
 - No new setting: the settings menu table is full (20 entries, 2026-09-17), and `doc/DESIGN.md` already chose to hard-code the corner's behaviour.
@@ -84,10 +88,10 @@ watch/
 work/
   RefreshWorker          WorkManager: run every integration, send what changed, resend the rest
 ui/
-  one screen: settings (printer URL, poll interval), status (last poll, last result, last frame), "Refresh now", "Send test event"
+  one screen: settings (printer URL, poll interval), status (last poll, last result, last frame), "Refresh now", "Send test event", "Send test text"
 ```
 
-`WatchCommand` is `SetEvent(utcSeconds, icon)` or `ClearEvent`, and `null` means "no opinion, leave the watch alone". Adding an integration later means one more object in the list and one more source id. The transport, scheduling and UI do not change.
+`WatchCommand` is `SetEvent(utcSeconds, icon)`, `SetText(text, untilUtcSeconds, icon)` or `ClearEvent`, and `null` means "no opinion, leave the watch alone". Adding an integration later means one more object in the list and one more source id. The transport, scheduling and UI do not change.
 
 ### The printer integration
 
@@ -110,6 +114,25 @@ Scheduling: a WorkManager periodic request at the poll interval from the setting
 Between polls the phone learns about a print starting or ending through the nudge below, so the interval only bounds how stale the estimate can get, not how late the corner reacts.
 
 Settings are exactly the printer URL (default `http://fluiddpi.local:7125`) and the poll interval (user, 2026-10-27). The watch address is baked in as a constant, `DB:8F:A2:1A:A1:DB`, the way Clock T ships its deployment config, so there is nothing to type at install.
+
+### The weather integration
+
+The current weather as an icon and whole degrees Celsius (`-12°`), source id 2, shown when nothing else wants the corner (user, 2026-12-24).
+
+Source: Breezy Weather's data sharing, the broadcast `nodomain.freeyourgadget.gadgetbridge.ACTION_GENERIC_WEATHER` it also offers Gadgetbridge. It lists every app with a receiver for that action, so Hub T appears there by declaring one. Checked in Breezy Weather v6.2.3, `sources/gadgetbridge/`:
+
+- The extra `WeatherGz` is a gzipped JSON array with one object per location. Used fields: `timestamp` (epoch seconds, `forecastUpdateTime`: the last refresh), `location`, `currentTemp` (whole Kelvin), `currentConditionCode`, `sunRise`, `sunSet` (epoch seconds, today's), `isCurrentLocation` (1 or 0). Any of them can be missing or null.
+- It is sent after every refresh, by default every 90 minutes, but also without one, so the age of the data is `timestamp`, not the time of arrival. The background refresh covers the first location in its list.
+
+`WeatherReceiver` picks the location, stores its reading and enqueues the same refresh as the nudge. `WeatherIntegration.refresh()` turns the stored reading into a command, so every poll also moves the icon between day and night.
+
+- Location: the one marked current, otherwise the first. The status line names it.
+- Degrees: Kelvin minus 273. Breezy Weather rounds to whole Kelvin first, so the watch can be one degree off its own screen.
+- The text stops showing 3 hours after `timestamp`. A temperature outside -100 to 100 °C or a timestamp in the future counts as missing, since a value the frame cannot carry would fail every poll, the printer's included. An older or missing reading, or one without a temperature or a timestamp, is no command.
+- Night is before `sunRise` or from `sunSet` on; with either missing it is day.
+- Icon by code, the ones Breezy Weather sends: 800 clear, 801 and 802 partly cloudy (each by day or night), 803 and 804 cloudy, 500 rain, 210 and 211 thunder, 600 snow, 616 sleet, 611 hail, 721 and 741 fog, 771 wind, anything else the thermometer.
+
+Rejected: showing the weather Gadgetbridge T already writes to the watch's own weather service. It needs the same change to the face, knows nine types (sleet and hail are snow, wind is mist), and a new icon is a new firmware.
 
 ### The nudge from Home Assistant
 

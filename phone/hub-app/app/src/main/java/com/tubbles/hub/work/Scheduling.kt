@@ -49,8 +49,9 @@ object Scheduling {
     }
 
     /**
-     * For "Refresh now", the Home Assistant nudge and joining Wi-Fi. REPLACE
-     * makes the poll that runs start after the latest request.
+     * For "Refresh now", the Home Assistant nudge, joining Wi-Fi and new
+     * weather. REPLACE makes the poll that runs start after the latest
+     * request.
      */
     fun enqueueRefreshNow(context: Context) {
         val request = OneTimeWorkRequestBuilder<RefreshWorker>()

@@ -45,6 +45,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.save).setOnClickListener { save() }
         findViewById<Button>(R.id.refresh_now).setOnClickListener { refreshNow() }
         findViewById<Button>(R.id.send_test_event).setOnClickListener { sendTestEvent() }
+        findViewById<Button>(R.id.send_test_text).setOnClickListener { sendTestText() }
         findViewById<Button>(R.id.clear_test_event).setOnClickListener { clearTestEvent() }
         Scheduling.schedulePeriodicRefresh(this)
         Scheduling.armWifiJoinPoll(this)
@@ -91,6 +92,13 @@ class MainActivity : AppCompatActivity() {
     private fun sendTestEvent() {
         val utcSeconds = System.currentTimeMillis() / 1000 + TestEvent.LEAD_SECONDS
         sendTestFrame(EventFrame.encodeSet(TestEvent.SOURCE_ID, utcSeconds, TestEvent.ICON))
+    }
+
+    private fun sendTestText() {
+        val untilUtcSeconds = System.currentTimeMillis() / 1000 + TestEvent.LEAD_SECONDS
+        sendTestFrame(
+            EventFrame.encodeSetText(TestEvent.SOURCE_ID, TestEvent.TEXT, untilUtcSeconds, TestEvent.TEXT_ICON)
+        )
     }
 
     private fun clearTestEvent() {

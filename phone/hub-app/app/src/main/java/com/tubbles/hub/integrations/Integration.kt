@@ -6,6 +6,8 @@ import com.tubbles.hub.watch.Icon
 sealed interface WatchCommand {
     data class SetEvent(val utcSeconds: Long, val icon: Icon) : WatchCommand
 
+    data class SetText(val text: String, val untilUtcSeconds: Long, val icon: Icon) : WatchCommand
+
     data object ClearEvent : WatchCommand
 }
 

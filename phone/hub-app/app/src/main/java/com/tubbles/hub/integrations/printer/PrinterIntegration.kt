@@ -35,7 +35,8 @@ class PrinterIntegration(context: Context) : Integration {
         val percent = (reading.progress * 100).roundToInt()
         return when (command) {
             is WatchCommand.SetEvent -> "printer: ${reading.state}, $percent %, done ${localTime(command.utcSeconds)}"
-            WatchCommand.ClearEvent -> "printer: ${reading.state}, cleared"
+            // The printer never sets a text.
+            WatchCommand.ClearEvent, is WatchCommand.SetText -> "printer: ${reading.state}, cleared"
             null -> "printer: ${reading.state}, $percent %, no estimate yet"
         }
     }

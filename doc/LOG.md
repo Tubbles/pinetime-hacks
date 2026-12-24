@@ -95,3 +95,6 @@ Grep-able log of learnings, decisions, dead ends, and verified facts that the co
   - [phone][hub] Hub T polls as soon as the phone joins Wi-Fi
 - [2026-10-29](log/2026-10-29.md)
   - [phone][hub] Home Assistant nudges Hub T every 5 minutes near the end of a print
+- [2026-12-24](log/2026-12-24.md)
+  - [flash][infinitime] the October Hub firmware had rolled back
+  - [design][phone][hub] weather in the corner, and texts in the event frame

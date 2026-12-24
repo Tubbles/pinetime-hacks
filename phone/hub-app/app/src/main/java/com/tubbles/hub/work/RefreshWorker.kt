@@ -6,6 +6,7 @@ import androidx.work.WorkerParameters
 import com.tubbles.hub.StatusStore
 import com.tubbles.hub.integrations.Integration
 import com.tubbles.hub.integrations.printer.PrinterIntegration
+import com.tubbles.hub.integrations.weather.WeatherIntegration
 import com.tubbles.hub.watch.EventFrame
 import com.tubbles.hub.watch.WatchLink
 
@@ -28,7 +29,8 @@ class RefreshWorker(context: Context, parameters: WorkerParameters) : CoroutineW
         return Result.success()
     }
 
-    private fun integrations(): List<Integration> = listOf(PrinterIntegration(applicationContext))
+    private fun integrations(): List<Integration> =
+        listOf(PrinterIntegration(applicationContext), WeatherIntegration(applicationContext))
 
     /** A null command leaves the stored frame, and so the watch, as it was. */
     private suspend fun refresh(integration: Integration, watchLink: WatchLink): String {

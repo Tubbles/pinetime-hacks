@@ -1,5 +1,6 @@
 package com.tubbles.hub.watch
 
+import com.tubbles.hub.integrations.WatchCommand
 import com.tubbles.hub.integrations.printer.PrinterIcon
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -60,6 +61,78 @@ class EventFrameTest {
 
         assertEquals(70, frame.size)
         assertArrayEquals(bytes(20, 20), frame.copyOfRange(8, 10))
+    }
+
+    @Test
+    fun setTextFrameByteByByte() {
+        val icon = Icon.fromPicture(listOf("#......#", "##......", ".......#"))
+
+        val frame = EventFrame.encodeSetText(2, "-12°", 0xF2345678L, icon)
+
+        assertArrayEquals(
+            bytes(
+                1, 4, 2, 5, // version, set text, source, text size in bytes
+                0x78, 0x56, 0x34, 0xF2, // shown until
+                8, 3, 0x81, 0xC0, 0x01, // icon
+                0x2D, 0x31, 0x32, 0xC2, 0xB0, // -12°
+            ),
+            frame,
+        )
+    }
+
+    @Test
+    fun setTextCommandEncodesAsTheSetTextFrame() {
+        val icon = filledIcon(20, 20)
+
+        assertArrayEquals(
+            EventFrame.encodeSetText(2, "-12°", 1_800_000_000L, icon),
+            EventFrame.encode(2, WatchCommand.SetText("-12°", 1_800_000_000L, icon)),
+        )
+    }
+
+    @Test
+    fun largestIconAndTextGiveTheLargestSetTextFrame() {
+        val frame = EventFrame.encodeSetText(1, "°".repeat(7), 0L, filledIcon(24, 24))
+
+        assertEquals(96, frame.size)
+        assertEquals(14, frame[3].toInt())
+    }
+
+    @Test
+    fun textsOutsideOneToSevenCharactersAreRejected() {
+        for (text in listOf("", "12345678")) {
+            assertThrows(IllegalArgumentException::class.java) {
+                EventFrame.encodeSetText(1, text, 0L, filledIcon(8, 1))
+            }
+        }
+    }
+
+    @Test
+    fun charactersTheWatchDropsAreRejected() {
+        for (text in listOf("\n", "\u0000", "\u007F", "\u0800", "€", "\uD83D\uDE00")) {
+            assertThrows(IllegalArgumentException::class.java) {
+                EventFrame.encodeSetText(1, text, 0L, filledIcon(8, 1))
+            }
+        }
+    }
+
+    @Test
+    fun charactersAtTheEdgesOfWhatTheWatchTakesAreEncoded() {
+        val frame = EventFrame.encodeSetText(1, " ~\u0080\u07FF", 0L, filledIcon(8, 1))
+
+        assertArrayEquals(bytes(0x20, 0x7E, 0xC2, 0x80, 0xDF, 0xBF), frame.copyOfRange(11, frame.size))
+    }
+
+    @Test
+    fun setTextRejectsTheSameSourcesTimesAndIconsAsSet() {
+        assertThrows(IllegalArgumentException::class.java) { EventFrame.encodeSetText(0, "1", 0L, filledIcon(8, 1)) }
+        assertThrows(IllegalArgumentException::class.java) { EventFrame.encodeSetText(1, "1", -1L, filledIcon(8, 1)) }
+        assertThrows(IllegalArgumentException::class.java) {
+            EventFrame.encodeSetText(1, "1", 0x1_0000_0000L, filledIcon(8, 1))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            EventFrame.encodeSetText(1, "1", 0L, Icon(25, 1, listOf(0)))
+        }
     }
 
     @Test

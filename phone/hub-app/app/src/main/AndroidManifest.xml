@@ -53,5 +53,17 @@
         <receiver
             android:name=".watch.WifiJoinedReceiver"
             android:exported="false" />
+
+        <!-- Exported for Breezy Weather, which offers its data to every app
+             with a receiver for this action, so declaring it is what lists
+             Hub T there. A stray sender can only change the weather shown
+             (doc/DESIGN-hub.md, "The weather integration"). -->
+        <receiver
+            android:name=".integrations.weather.WeatherReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="nodomain.freeyourgadget.gadgetbridge.ACTION_GENERIC_WEATHER" />
+            </intent-filter>
+        </receiver>
     </application>
 </manifest>

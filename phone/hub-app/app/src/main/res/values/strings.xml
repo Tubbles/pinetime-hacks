@@ -10,5 +10,6 @@
     <string name="status_heading">Status</string>
     <string name="refresh_now">Refresh now</string>
     <string name="send_test_event">Send test event</string>
+    <string name="send_test_text">Send test text</string>
     <string name="clear_test_event">Clear test event</string>
 </resources>
