@@ -126,7 +126,7 @@ Source: Breezy Weather's data sharing, the broadcast `nodomain.freeyourgadget.ga
 
 `WeatherReceiver` picks the location, stores its reading and enqueues the same refresh as the nudge. `WeatherIntegration.refresh()` turns the stored reading into a command, so every poll also moves the icon between day and night.
 
-- Location: the one marked current, otherwise the first. The status line names it.
+- Location: the one marked current, otherwise the first. The status line names it while the reading is fresh.
 - Degrees: Kelvin minus 273. Breezy Weather rounds to whole Kelvin first, so the watch can be one degree off its own screen.
 - The text stops showing 3 hours after `timestamp`. A temperature outside -100 to 100 °C or a timestamp in the future counts as missing, since a value the frame cannot carry would fail every poll, the printer's included. An older or missing reading, or one without a temperature or a timestamp, is no command.
 - Night is before `sunRise` or from `sunSet` on; with either missing it is day.
