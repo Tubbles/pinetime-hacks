@@ -98,3 +98,5 @@ Grep-able log of learnings, decisions, dead ends, and verified facts that the co
 - [2026-12-24](log/2026-12-24.md)
   - [flash][infinitime] the October Hub firmware had rolled back
   - [design][phone][hub] weather in the corner, and texts in the event frame
+- [2026-12-25](log/2026-12-25.md)
+  - [flash][infinitime][hub] the weather is on the watch
